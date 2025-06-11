@@ -5,23 +5,46 @@
 
 <div class="game-container">
     <canvas @ref="gameCanvas" width="800" height="600" style="background:#111; border:1px solid #333;"></canvas>
+    
+    @if (debugMessages.Count > 0)
+    {
+        <div class="debug-panel" style="position: absolute; top: 10px; right: 10px; background: rgba(0,0,0,0.7); color: white; padding: 10px; border-radius: 5px; max-width: 300px; font-family: monospace; font-size: 12px;">
+            <h4>Debug Messages:</h4>
+            <ul style="padding-left: 20px; margin: 0;">
+                @foreach (var msg in debugMessages.TakeLast(5))
+                {
+                    <li>@msg</li>
+                }
+            </ul>
+        </div>
+    }
 </div>
 
 @code {
     private ElementReference gameCanvas;
     private double spaceshipX = 400, spaceshipY = 300; // Center of the canvas
-    private double canvasWidth = 800, canvasHeight = 600; // Fixed values
+    private double sphereX = 500, sphereY = 300; // Initial position of the sphere
+    private double canvasWidth = 800, canvasHeight = 600; // Match canvas element size
     private double velocityX = 0, velocityY = 0;
+    private double sphereVelocityX = 0, sphereVelocityY = 0;
     private double angle = 0; // radians
     private bool leftKeyPressed = false;
     private bool rightKeyPressed = false;
     private bool thrust = false;
+    private List<string> debugMessages = new List<string>();
+    
+    // Physics constants
     private const double ThrustPower = 0.15;
     private const double AirResistance = 0.995;
     private const double Gravity = 0.005;
     private const double RotationSpeed = 0.07;
+    private const double ConnectionLength = 75; // Fixed distance between spaceship and sphere
+    private const double SpaceshipMass = 1.0;
+    private const double SphereMass = 10.0; // Sphere is 10 times more massive
+    private const double SphereDiameter = 50; // Sphere size (pixels)
+    private const double SpaceshipSize = 20; // Approximate size of spaceship (pixels)
+    
     private DotNetObjectReference<Game>? dotNetRef;
-    private IJSObjectReference? jsModule;
 
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
@@ -29,12 +52,42 @@
     {
         if (firstRender)
         {
-            dotNetRef = DotNetObjectReference.Create(this);
-            jsModule = await JS.InvokeAsync<IJSObjectReference>("import", "./game.js");
-            await jsModule.InvokeVoidAsync("initGame", gameCanvas, dotNetRef);
-            
-            await GameLoop();
+            try
+            {
+                dotNetRef = DotNetObjectReference.Create(this);
+                
+                AddDebugMessage("Starting game initialization");
+                
+                // Test the game interop object
+                var testResult = await JS.InvokeAsync<object>("testGameInterop");
+                AddDebugMessage($"JS test result: {System.Text.Json.JsonSerializer.Serialize(testResult)}");
+                
+                // Test the canvas directly
+                var drawTestResult = await JS.InvokeAsync<bool>("drawTest", gameCanvas);
+                AddDebugMessage($"Draw test result: {drawTestResult}");
+                
+                // Use the global function directly instead of importing a module
+                var result = await JS.InvokeAsync<bool>("gameInterop.initGame", gameCanvas, dotNetRef);
+                AddDebugMessage($"Game initialized: {result}");
+                
+                // Initialize the position of the sphere based on the connection length
+                UpdateSpherePosition();
+                
+                await GameLoop();
+            }
+            catch (Exception ex)
+            {
+                AddDebugMessage($"Error: {ex.Message}");
+                Console.Error.WriteLine($"Error initializing game: {ex.Message}");
+                Console.Error.WriteLine(ex.ToString());
+            }
         }
+    }
+    
+    private void AddDebugMessage(string message)
+    {
+        debugMessages.Add($"[{DateTime.Now.ToString("HH:mm:ss.fff")}] {message}");
+        StateHasChanged();
     }
 
     private class CanvasDimensions
@@ -45,11 +98,61 @@
 
     private async Task GameLoop()
     {
+        AddDebugMessage("Game loop started");
+        int frameCount = 0;
+        DateTime lastFpsUpdate = DateTime.Now;
+        
         while (true)
         {
+            frameCount++;
+            
+            // Update FPS counter every second
+            if ((DateTime.Now - lastFpsUpdate).TotalSeconds >= 1)
+            {
+                AddDebugMessage($"FPS: {frameCount}");
+                frameCount = 0;
+                lastFpsUpdate = DateTime.Now;
+            }
+            
             UpdatePhysics();
             await Draw();
             await Task.Delay(16); // ~60 FPS
+        }
+    }
+
+    // Calculates the direction vector from the spaceship to the sphere
+    private (double dx, double dy, double length) GetConnectionVector()
+    {
+        double dx = sphereX - spaceshipX;
+        double dy = sphereY - spaceshipY;
+        double length = Math.Sqrt(dx * dx + dy * dy);
+        
+        // Normalize the vector
+        if (length > 0)
+        {
+            dx /= length;
+            dy /= length;
+        }
+        
+        return (dx, dy, length);
+    }
+
+    // Updates the sphere position to maintain fixed distance
+    private void UpdateSpherePosition()
+    {
+        var (dx, dy, length) = GetConnectionVector();
+        
+        if (length == 0)
+        {
+            // If objects are at the same position, place sphere to the right
+            sphereX = spaceshipX + ConnectionLength;
+            sphereY = spaceshipY;
+        }
+        else
+        {
+            // Adjust the sphere position to maintain fixed distance
+            sphereX = spaceshipX + dx * ConnectionLength;
+            sphereY = spaceshipY + dy * ConnectionLength;
         }
     }
 
@@ -61,26 +164,90 @@
         if (rightKeyPressed)
             angle += RotationSpeed;
 
+        // Calculate thrust vector based on spaceship orientation
+        double thrustX = 0;
+        double thrustY = 0;
+        
         if (thrust)
         {
-            velocityX += Math.Cos(angle) * ThrustPower;
-            velocityY += Math.Sin(angle) * ThrustPower;
+            // Negative sign to make thrust go in the direction the ship is pointing
+            thrustX = -Math.Cos(angle) * ThrustPower;
+            thrustY = -Math.Sin(angle) * ThrustPower;
         }
+        
+        // Get the connection vector (direction from spaceship to sphere)
+        var (connDx, connDy, connLength) = GetConnectionVector();
+        
+        if (thrust && connLength > 0)
+        {
+            // Project thrust force onto connection direction (parallel component)
+            double thrustDotConnection = thrustX * connDx + thrustY * connDy;
+            double parallelThrustX = thrustDotConnection * connDx;
+            double parallelThrustY = thrustDotConnection * connDy;
+            
+            // Perpendicular component (affects only the spaceship)
+            double perpThrustX = thrustX - parallelThrustX;
+            double perpThrustY = thrustY - parallelThrustY;
+            
+            // Apply perpendicular force to spaceship
+            velocityX += perpThrustX;
+            velocityY += perpThrustY;
+            
+            // Apply parallel force to both objects based on their mass ratio
+            double totalMass = SpaceshipMass + SphereMass;
+            double spaceshipRatio = SphereMass / totalMass;
+            double sphereRatio = SpaceshipMass / totalMass;
+            
+            // Force applied to spaceship (in opposite direction)
+            velocityX -= parallelThrustX * spaceshipRatio;
+            velocityY -= parallelThrustY * spaceshipRatio;
+            
+            // Force applied to sphere
+            sphereVelocityX += parallelThrustX * sphereRatio;
+            sphereVelocityY += parallelThrustY * sphereRatio;
+        }
+
+        // Apply air resistance
         velocityX *= AirResistance;
         velocityY *= AirResistance;
+        sphereVelocityX *= AirResistance;
+        sphereVelocityY *= AirResistance;
+        
+        // Apply gravity
         velocityY += Gravity;
+        sphereVelocityY += Gravity;
+        
+        // Update spaceship position
         spaceshipX += velocityX;
         spaceshipY += velocityY;
-        // Wrap around with fixed canvas size
-        if (spaceshipX < 0) spaceshipX = 800;
-        if (spaceshipX > 800) spaceshipX = 0;
-        if (spaceshipY < 0) spaceshipY = 600;
-        if (spaceshipY > 600) spaceshipY = 0;
+        
+        // Update sphere position
+        sphereX += sphereVelocityX;
+        sphereY += sphereVelocityY;
+        
+        // Enforce rigid connection constraint
+        UpdateSpherePosition();
+        
+        // Handle screen wrapping
+        HandleScreenWrapping();
+    }
+    
+    private void HandleScreenWrapping()
+    {
+        // Wrap spaceship around the screen
+        if (spaceshipX < 0) spaceshipX = canvasWidth;
+        if (spaceshipX > canvasWidth) spaceshipX = 0;
+        if (spaceshipY < 0) spaceshipY = canvasHeight;
+        if (spaceshipY > canvasHeight) spaceshipY = 0;
+        
+        // Since the sphere is connected, update its position after wrapping
+        UpdateSpherePosition();
     }
 
     [JSInvokable]
     public void OnKeyDown(string key)
     {
+        AddDebugMessage($"Key down: {key}");
         switch (key)
         {
             case "ArrowLeft":
@@ -99,6 +266,7 @@
     [JSInvokable]
     public void OnKeyUp(string key)
     {
+        AddDebugMessage($"Key up: {key}");
         switch (key)
         {
             case "ArrowLeft":
@@ -116,9 +284,70 @@
 
     private async Task Draw()
     {
-        if (jsModule != null)
+        try
         {
-            await jsModule.InvokeVoidAsync("drawSpaceship", gameCanvas, spaceshipX, spaceshipY, angle, thrust);
+            // First try using the gameInterop.drawGame function
+            try
+            {
+                var result = await JS.InvokeAsync<bool>("gameInterop.drawGame", gameCanvas, 
+                    spaceshipX, spaceshipY, angle, thrust,
+                    sphereX, sphereY, SphereDiameter);
+                    
+                if (!result)
+                {
+                    AddDebugMessage("gameInterop.drawGame failed, trying fallback");
+                    throw new Exception("gameInterop.drawGame returned false");
+                }
+            }
+            catch (Exception ex)
+            {
+                AddDebugMessage($"Primary drawing method failed: {ex.Message}");
+                
+                // Try the fallback drawTest function
+                var fallbackResult = await JS.InvokeAsync<bool>("drawTest", gameCanvas);
+                if (!fallbackResult)
+                {
+                    AddDebugMessage("Fallback drawing also failed");
+                }
+                else
+                {
+                    AddDebugMessage("Fallback drawing succeeded");
+                    
+                    // Use direct JS eval as a last resort
+                    await JS.InvokeVoidAsync("eval", @"
+                        const canvas = document.querySelector('canvas');
+                        const ctx = canvas.getContext('2d');
+                        
+                        // Clear canvas
+                        ctx.clearRect(0, 0, canvas.width, canvas.height);
+                        
+                        // Draw connection line
+                        ctx.beginPath();
+                        ctx.moveTo(" + spaceshipX + "," + spaceshipY + @");
+                        ctx.lineTo(" + sphereX + "," + sphereY + @");
+                        ctx.strokeStyle = '#444';
+                        ctx.lineWidth = 2;
+                        ctx.stroke();
+                        
+                        // Draw sphere
+                        ctx.beginPath();
+                        ctx.arc(" + sphereX + "," + sphereY + "," + (SphereDiameter/2) + @", 0, Math.PI * 2);
+                        ctx.fillStyle = '#555';
+                        ctx.fill();
+                        
+                        // Draw spaceship (simplified)
+                        ctx.beginPath();
+                        ctx.arc(" + spaceshipX + "," + spaceshipY + @", 10, 0, Math.PI * 2);
+                        ctx.fillStyle = '#fff';
+                        ctx.fill();
+                    ");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            AddDebugMessage($"Draw error: {ex.Message}");
+            Console.Error.WriteLine($"Error in Draw method: {ex.Message}");
         }
     }
 }

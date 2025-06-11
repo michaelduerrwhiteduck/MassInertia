@@ -1,0 +1,118 @@
+@page "/simple"
+@using Microsoft.AspNetCore.Components.Web
+@inject IJSRuntime JS
+
+<PageTitle>Simple Game</PageTitle>
+
+<div class="game-container">
+    <canvas @ref="gameCanvas" width="800" height="600" style="background:#111; border:1px solid #333;"></canvas>
+    
+    <div class="debug-panel" style="position: absolute; top: 10px; right: 10px; background: rgba(0,0,0,0.7); color: white; padding: 10px; border-radius: 5px; max-width: 300px; font-family: monospace; font-size: 12px;">
+        <h4>Debug Messages:</h4>
+        <ul style="padding-left: 20px; margin: 0;">
+            @foreach (var msg in debugMessages.TakeLast(5))
+            {
+                <li>@msg</li>
+            }
+        </ul>
+        <div style="margin-top: 10px;">
+            <button class="btn btn-sm btn-primary" @onclick="TestDraw">Test Draw</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private ElementReference gameCanvas;
+    private List<string> debugMessages = new List<string>();
+    
+    // Game state
+    private double shipX = 400, shipY = 300;
+    private double sphereX = 475, sphereY = 300;
+    private double angle = 0;
+    private bool thrust = false;
+    
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            AddDebugMessage("Simple game initialized");
+            await Draw();
+        }
+    }
+    
+    private void AddDebugMessage(string message)
+    {
+        debugMessages.Add($"[{DateTime.Now.ToString("HH:mm:ss.fff")}] {message}");
+        StateHasChanged();
+    }
+    
+    private async Task TestDraw()
+    {
+        AddDebugMessage("Testing direct draw...");
+        await Draw();
+    }
+    
+    private async Task Draw()
+    {
+        try
+        {
+            // Use direct JS to draw
+            await JS.InvokeVoidAsync("eval", @"
+                const canvas = document.querySelector('canvas');
+                const ctx = canvas.getContext('2d');
+                
+                // Clear canvas
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                
+                // Draw connection line
+                ctx.beginPath();
+                ctx.moveTo(" + shipX + "," + shipY + @");
+                ctx.lineTo(" + sphereX + "," + sphereY + @");
+                ctx.strokeStyle = '#444';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                
+                // Draw sphere
+                ctx.beginPath();
+                ctx.arc(" + sphereX + "," + sphereY + @", 25, 0, Math.PI * 2);
+                ctx.fillStyle = '#555';
+                ctx.fill();
+                ctx.strokeStyle = '#888';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                
+                // Draw spaceship
+                ctx.save();
+                ctx.translate(" + shipX + "," + shipY + @");
+                ctx.rotate(" + angle + @");
+                
+                // Draw ship (triangle)
+                ctx.beginPath();
+                ctx.moveTo(20, 0);
+                ctx.lineTo(-12, 10);
+                ctx.lineTo(-8, 0);
+                ctx.lineTo(-12, -10);
+                ctx.closePath();
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.fillStyle = '#222';
+                ctx.fill();
+                
+                // Draw center of mass markers
+                ctx.beginPath();
+                ctx.arc(0, 0, 3, 0, Math.PI * 2);
+                ctx.fillStyle = '#aaa';
+                ctx.fill();
+                
+                ctx.restore();
+            ");
+            
+            AddDebugMessage("Draw completed successfully");
+        }
+        catch (Exception ex)
+        {
+            AddDebugMessage($"Draw error: {ex.Message}");
+        }
+    }
+}
