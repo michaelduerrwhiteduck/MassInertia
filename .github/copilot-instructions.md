@@ -1,0 +1,3 @@
+<!-- Use this file to provide workspace-specific custom instructions to Copilot. For more details, visit https://code.visualstudio.com/docs/copilot/copilot-customization#_use-a-githubcopilotinstructionsmd-file -->
+
+This project is a Blazor WebAssembly app intended for a 2D action game. Use C# for game logic and rendering via the HTML canvas. Prioritize performance and browser compatibility. Game loop should target 30-60 FPS. The main player object is a rocket-shaped spaceship, controlled with keyboard input (rotation with arrow keys, thrust with space bar). Implement air resistance and gravity for realistic movement.

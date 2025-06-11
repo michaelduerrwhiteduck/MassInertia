@@ -1,0 +1,124 @@
+@page "/game"
+@using Microsoft.AspNetCore.Components.Web
+
+<PageTitle>MassInertia Game</PageTitle>
+
+<div class="game-container">
+    <canvas @ref="gameCanvas" width="800" height="600" style="background:#111; border:1px solid #333;"></canvas>
+</div>
+
+@code {
+    private ElementReference gameCanvas;
+    private double spaceshipX = 400, spaceshipY = 300; // Center of the canvas
+    private double canvasWidth = 800, canvasHeight = 600; // Fixed values
+    private double velocityX = 0, velocityY = 0;
+    private double angle = 0; // radians
+    private bool leftKeyPressed = false;
+    private bool rightKeyPressed = false;
+    private bool thrust = false;
+    private const double ThrustPower = 0.15;
+    private const double AirResistance = 0.995;
+    private const double Gravity = 0.005;
+    private const double RotationSpeed = 0.07;
+    private DotNetObjectReference<Game>? dotNetRef;
+    private IJSObjectReference? jsModule;
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            dotNetRef = DotNetObjectReference.Create(this);
+            jsModule = await JS.InvokeAsync<IJSObjectReference>("import", "./game.js");
+            await jsModule.InvokeVoidAsync("initGame", gameCanvas, dotNetRef);
+            
+            await GameLoop();
+        }
+    }
+
+    private class CanvasDimensions
+    {
+        public double Width { get; set; }
+        public double Height { get; set; }
+    }
+
+    private async Task GameLoop()
+    {
+        while (true)
+        {
+            UpdatePhysics();
+            await Draw();
+            await Task.Delay(16); // ~60 FPS
+        }
+    }
+
+    private void UpdatePhysics()
+    {
+        // Apply rotation based on key state
+        if (leftKeyPressed)
+            angle -= RotationSpeed;
+        if (rightKeyPressed)
+            angle += RotationSpeed;
+
+        if (thrust)
+        {
+            velocityX += Math.Cos(angle) * ThrustPower;
+            velocityY += Math.Sin(angle) * ThrustPower;
+        }
+        velocityX *= AirResistance;
+        velocityY *= AirResistance;
+        velocityY += Gravity;
+        spaceshipX += velocityX;
+        spaceshipY += velocityY;
+        // Wrap around with fixed canvas size
+        if (spaceshipX < 0) spaceshipX = 800;
+        if (spaceshipX > 800) spaceshipX = 0;
+        if (spaceshipY < 0) spaceshipY = 600;
+        if (spaceshipY > 600) spaceshipY = 0;
+    }
+
+    [JSInvokable]
+    public void OnKeyDown(string key)
+    {
+        switch (key)
+        {
+            case "ArrowLeft":
+                leftKeyPressed = true;
+                break;
+            case "ArrowRight":
+                rightKeyPressed = true;
+                break;
+            case " ":
+            case "Space":
+                thrust = true;
+                break;
+        }
+    }
+
+    [JSInvokable]
+    public void OnKeyUp(string key)
+    {
+        switch (key)
+        {
+            case "ArrowLeft":
+                leftKeyPressed = false;
+                break;
+            case "ArrowRight":
+                rightKeyPressed = false;
+                break;
+            case " ":
+            case "Space":
+                thrust = false;
+                break;
+        }
+    }
+
+    private async Task Draw()
+    {
+        if (jsModule != null)
+        {
+            await jsModule.InvokeVoidAsync("drawSpaceship", gameCanvas, spaceshipX, spaceshipY, angle, thrust);
+        }
+    }
+}

@@ -1,0 +1,11 @@
+.game-container {
+    margin: 20px auto;
+    width: 800px;
+    height: 600px;
+    display: flex;
+    justify-content: center;
+}
+
+canvas {
+    display: block;
+}
