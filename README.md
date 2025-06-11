@@ -13,6 +13,7 @@ A 2D action game built with Blazor WebAssembly. Control a rocket-shaped spaceshi
 - Built with C# and Blazor WebAssembly
 - Renders on HTML Canvas
 - Runs entirely in the browser (no server-side logic required)
+- Implements a realistic physics model including momentum, gravity, and air resistance
 
 ## Development
 
