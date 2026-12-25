@@ -193,7 +193,7 @@ public sealed class World
         await _engine.StepAsync();
 
         var snapshots = await _engine.ReadSnapshotAsync();
-        SyncFromSnapshots(sSnapshots: snapshots);
+        SyncFromSnapshots(snapshots);
     }
 
     private void SyncFromSnapshots(IReadOnlyList<BodySnapshot> snapshots)

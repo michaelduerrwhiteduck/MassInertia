@@ -52,7 +52,7 @@ public sealed class Game : IDisposable
     public bool WindActive => World.WindActive;
 
     /// <summary>First body picked while in joint mode, awaiting its partner.</summary>
-    public Body? PendingJointBody { get; private set; }
+    public Body? PendingJointBody { get; set; }
 
     // ---- JS -> .NET callbacks ---------------------------------------------
 

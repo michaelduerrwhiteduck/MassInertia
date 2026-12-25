@@ -99,11 +99,11 @@
 
     public void Dispose() => _statsTimer?.Dispose();
 
-    private void OnMouseDown(MouseEventArgs e) => Game.OnMouseDownAsync(e.ClientX, e.ClientY, e.Button);
+    private async Task OnMouseDown(MouseEventArgs e) => await Game.OnMouseDownAsync(e.ClientX, e.ClientY, e.Button);
     private void OnMouseMove(MouseEventArgs e) => Game.OnMouseMove(e.ClientX, e.ClientY);
-    private void OnMouseUp(MouseEventArgs e) => Game.OnMouseUpAsync(e.Button);
+    private async Task OnMouseUp(MouseEventArgs e) => await Game.OnMouseUpAsync(e.Button);
     private void OnMouseLeave() => Game.OnMouseLeave();
-    private void OnWheel(WheelEventArgs e) => Game.OnWheelAsync(e.ClientX, e.ClientY, e.DeltaY);
+    private async Task OnWheel(WheelEventArgs e) => await Game.OnWheelAsync(e.ClientX, e.ClientY, e.DeltaY);
     private void OnContextMenu(MouseEventArgs e) { /* preventDefault handled by attribute */ }
 
     private void SetMode(InteractionMode mode)
