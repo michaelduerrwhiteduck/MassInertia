@@ -1,0 +1,5 @@
+{
+  "dependencies": {
+    "gearbox2d": "^1.0.5"
+  }
+}

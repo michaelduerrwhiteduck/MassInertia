@@ -1,9 +1,125 @@
 ﻿@page "/"
-@using Microsoft.AspNetCore.Components.Web
+@implements IDisposable
+@inject Game Game
+@inject CanvasInterop Canvas
 
-<PageTitle>Home</PageTitle>
+<div class="game-root">
+    <canvas @ref="canvas"
+            class="game-canvas"
+            @onmousedown="OnMouseDown"
+            @onmousemove="OnMouseMove"
+            @onmouseup="OnMouseUp"
+            @onmouseleave="OnMouseLeave"
+            @onwheel="OnWheel"
+            @onwheel:preventDefault="true"
+            @oncontextmenu="OnContextMenu"
+            @oncontextmenu:preventDefault="true"></canvas>
 
-<h1>MassInertia 2D Game</h1>
+    <div class="hud">
+        <div class="hud-title">Mass Inertia</div>
+        <div class="hud-sub">Gearbox2D &mdash; polygons, joints &amp; propulsion</div>
 
-<p>Welcome! Click below to start the game.</p>
-<a href="/game" class="btn btn-primary">Start Game</a>
+        <div class="hud-stats">
+            <span>@Game.World.Bodies.Count bodies</span>
+            <span>@Game.Fps.ToString("0") fps</span>
+            <span>@(Game.World.Paused ? "paused" : "running")</span>
+            <span>@(Game.World.Ready ? "engine ok" : "loading…")</span>
+        </div>
+
+        <div class="hud-row">
+            <span class="hud-label">Spawn</span>
+            <button type="button" class="hud-chip" @onclick="SpawnCircle">Circle</button>
+            <button type="button" class="hud-chip" @onclick="SpawnBox">Box</button>
+            <button type="button" class="hud-chip" @onclick="SpawnTriangle">Triangle</button>
+            <button type="button" class="hud-chip" @onclick="SpawnHexagon">Hexagon</button>
+        </div>
+
+        <div class="hud-row">
+            <span class="hud-label">Mode</span>
+            <button type="button" class="hud-chip @(Game.Mode == InteractionMode.Interact ? "active" : "")" @onclick='() => SetMode(InteractionMode.Interact)'>Interact</button>
+            <button type="button" class="hud-chip @(Game.Mode == InteractionMode.Joint ? "active" : "")" @onclick='() => SetMode(InteractionMode.Joint)'>Joints</button>
+            <button type="button" class="hud-chip @(Game.Mode == InteractionMode.Delete ? "active" : "")" @onclick='() => SetMode(InteractionMode.Delete)'>Delete</button>
+        </div>
+
+        @if (Game.Mode == InteractionMode.Joint)
+        {
+            <div class="hud-row">
+                <span class="hud-label">Joint</span>
+                <button type="button" class="hud-chip @(Game.JointType == JointKind.Distance ? "active" : "")" @onclick='() => SetJoint(JointKind.Distance)'>Distance</button>
+                <button type="button" class="hud-chip @(Game.JointType == JointKind.Hinge ? "active" : "")" @onclick='() => SetJoint(JointKind.Hinge)'>Hinge</button>
+                <button type="button" class="hud-chip @(Game.JointType == JointKind.Spring ? "active" : "")" @onclick='() => SetJoint(JointKind.Spring)'>Spring</button>
+            </div>
+            <p class="hud-hint">Click two bodies to link them.</p>
+        }
+        else if (Game.Mode == InteractionMode.Delete)
+        {
+            <p class="hud-hint">Click a body to remove it.</p>
+        }
+        else
+        {
+            <p class="hud-hint">Drag to move &middot; right-drag to repel &middot; scroll to resize.</p>
+        }
+
+        <div class="hud-row">
+            <button type="button" class="hud-chip warn @(Game.WindActive ? "active" : "")" @onclick="ToggleWind">
+                @(Game.WindActive ? "Wind: on" : "Wind: off")
+            </button>
+            <button type="button" class="hud-btn" @onclick="Reset">Reset</button>
+        </div>
+
+        <ul class="hud-help">
+            <li><b>Drag</b> a body to move it</li>
+            <li><b>Right-drag</b> to push bodies away (heavy = more inertia)</li>
+            <li><b>Scroll</b> on a body to change its mass</li>
+            <li><b>R</b> reset &middot; <b>G</b> gravity &middot; <b>Space</b> pause</li>
+        </ul>
+    </div>
+</div>
+
+@code {
+    private ElementReference canvas;
+    private System.Threading.Timer? _statsTimer;
+
+    protected override void OnInitialized()
+    {
+        _statsTimer = new System.Threading.Timer(
+            _ => InvokeAsync(StateHasChanged),
+            null,
+            500,
+            500);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Canvas.InitAsync(canvas, Game.Self);
+        }
+    }
+
+    public void Dispose() => _statsTimer?.Dispose();
+
+    private void OnMouseDown(MouseEventArgs e) => Game.OnMouseDownAsync(e.ClientX, e.ClientY, e.Button);
+    private void OnMouseMove(MouseEventArgs e) => Game.OnMouseMove(e.ClientX, e.ClientY);
+    private void OnMouseUp(MouseEventArgs e) => Game.OnMouseUpAsync(e.Button);
+    private void OnMouseLeave() => Game.OnMouseLeave();
+    private void OnWheel(WheelEventArgs e) => Game.OnWheelAsync(e.ClientX, e.ClientY, e.DeltaY);
+    private void OnContextMenu(MouseEventArgs e) { /* preventDefault handled by attribute */ }
+
+    private void SetMode(InteractionMode mode)
+    {
+        Game.Mode = mode;
+        Game.PendingJointBody = null;
+    }
+
+    private void SetJoint(JointKind kind) => Game.JointType = kind;
+
+    private Task SpawnCircle() => Game.SpawnCircleAtRandomAsync();
+    private Task SpawnBox() => Game.SpawnBoxAtRandomAsync();
+    private Task SpawnTriangle() => Game.SpawnTriangleAtRandomAsync();
+    private Task SpawnHexagon() => Game.SpawnHexagonAtRandomAsync();
+
+    private Task ToggleWind() => Game.SetWindAsync(!Game.WindActive);
+
+    private Task Reset() => Game.ResetAsync();
+}

@@ -4,12 +4,22 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>MassInertia</title>
-    <base href="/" />    <link rel="stylesheet" href="css/bootstrap/bootstrap.min.css" />
+    <title>Mass Inertia</title>
+    <base href="/" />
+    <link rel="preload" id="webassembly" />
     <link rel="stylesheet" href="css/app.css" />
-    <link rel="stylesheet" href="css/game.css" />
-    <link rel="icon" type="image/png" href="favicon.png" />
-    <link href="MassInertia.styles.css" rel="stylesheet" />
+    <script src="js/canvas.js"></script>
+    <!-- Gearbox2D is resolved through this import map; physics.js imports it. -->
+    <script type="importmap">
+    {
+        "imports": {
+            "gearbox2d": "./lib/gearbox2d/dist/js/gearbox.js"
+        }
+    }
+    </script>
+    <script type="module" src="js/physics.js"></script>
+    <!-- If you add any scoped CSS files, uncomment the following to load them
+    <link href="MassInertia.styles.css" rel="stylesheet" /> -->
 </head>
 
 <body>
@@ -23,10 +33,10 @@
 
     <div id="blazor-error-ui">
         An unhandled error has occurred.
-        <a href="" class="reload">Reload</a>
-        <a class="dismiss">🗙</a>
-    </div>    <script src="_framework/blazor.webassembly.js"></script>
-    <script src="game-interop.js"></script>
+        <a href="." class="reload">Reload</a>
+        <span class="dismiss">🗙</span>
+    </div>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
 </body>
 
 </html>
