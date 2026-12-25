@@ -1,20 +1,14 @@
-// game-interop.js - Global JavaScript functions for the game
-// This file uses global functions instead of ES modules for better Blazor WebAssembly compatibility
+// game-interop.js - JavaScript interop functions for the game
+// Uses global functions for better Blazor WebAssembly compatibility
 
 // Store the reference to the .NET object for callbacks
 let dotNetReference = null;
 
-// Initialize the game
+// Initialize the game and expose functions globally
 window.gameInterop = {
-    // Test if the gameInterop object is available
-    testConnection: function() {
-        console.log("gameInterop.testConnection called");
-        return true;
-    },
-    
     // Initialize the game and store the .NET reference
     initGame: function (canvas, dotNetRef) {
-        console.log("Game initialized with regular JS functions");
+        console.log("Game initialized");
         dotNetReference = dotNetRef;
         
         // Set up keyboard events
@@ -31,8 +25,6 @@ window.gameInterop = {
     // Draw the game elements
     drawGame: function (canvas, shipX, shipY, angle, thrust, sphereX, sphereY, sphereDiameter) {
         try {
-            console.log("Drawing game with global JS functions");
-            
             if (!canvas) {
                 console.error("Canvas is null or undefined");
                 return false;
@@ -78,6 +70,11 @@ window.gameInterop = {
             console.error("Error in drawGame:", error);
             return false;
         }
+    },
+    
+    // Test if the gameInterop object is available
+    testConnection: function() {
+        return true;
     }
 };
 
@@ -124,19 +121,7 @@ function drawSpaceship(ctx, x, y, angle, thrust) {
     }
 }
 
-// Log that the script has loaded
-console.log("Game interop script loaded successfully!");
-
-// Add a global test function
-window.testGameInterop = function() {
-    return {
-        loaded: true,
-        gameInteropExists: typeof window.gameInterop !== 'undefined',
-        functions: window.gameInterop ? Object.keys(window.gameInterop) : []
-    };
-};
-
-// Add a direct drawTest function for debugging
+// Add a simple test function for debugging
 window.drawTest = function(canvas) {
     try {
         const ctx = canvas.getContext('2d');
@@ -157,3 +142,6 @@ window.drawTest = function(canvas) {
         return false;
     }
 };
+
+// Log that the script has loaded
+console.log("Game interop script loaded successfully!");
